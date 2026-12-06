@@ -317,6 +317,9 @@ def _codec_rank(vcodec):
 
 VIDEO_HEIGHTS = (240, 360, 480, 720, 1080)     # the qualities the page can ask for (default: the launch option)
 
+def _is_hdr_or_premium(f):
+    return (f.get("dynamic_range") not in (None, "SDR")) or ("premium" in str(f.get("format_note") or "").lower())
+
 def _playable_video_formats(formats):
     return [f for f in (formats or [])
             if f.get("url") and (f.get("vcodec") or "none") != "none"
@@ -328,18 +331,27 @@ def pick_video_format(formats, max_height=None):
     vids = _playable_video_formats(formats)
     if not vids:
         return None
+    # Lightest stream first, for a weak Pi (the picture is only a muted companion of the music):
+    #   1. H.264 (hardware-decoded), then VP9, never AV1      2. SDR, not HDR / "Premium" high-bitrate variants
+    #   3. video-only                                           4. not above the height asked for, as tall as possible
+    #   5. 30 fps or less (60 fps doubles the decoding work)    6. the lowest bitrate among what is left
+    def light_key(f):
+        return (_codec_rank(f.get("vcodec")),
+                1 if _is_hdr_or_premium(f) else 0,
+                0 if (f.get("acodec") or "none") == "none" else 1,
+                -(f.get("height") or 0),
+                1 if (f.get("fps") or 0) > 30 else 0,
+                f.get("tbr") or 0)
     ok = [f for f in vids if (f.get("height") or 0) <= max_height and _codec_rank(f.get("vcodec")) < 3]
     if ok:
-        return min(ok, key=lambda f: (_codec_rank(f.get("vcodec")),
-                                      0 if (f.get("acodec") or "none") == "none" else 1,   # video-only is lighter
-                                      -(f.get("height") or 0), -(f.get("tbr") or 0)))
+        return min(ok, key=light_key)
     # nothing fits (only larger streams, or only AV1): take the smallest rather than nothing
     return min(vids, key=lambda f: (_codec_rank(f.get("vcodec")) >= 3, f.get("height") or 0))
 
 def _remember_video(vid_id, info):
     if not VIDEO_MODE:
         return
-    light = [{k: f.get(k) for k in ("url", "ext", "width", "height", "vcodec", "acodec", "tbr", "protocol")}
+    light = [{k: f.get(k) for k in ("url", "ext", "width", "height", "vcodec", "acodec", "tbr", "fps", "dynamic_range", "format_note", "protocol")}
              for f in _playable_video_formats(info.get("formats"))]
     if light:
         if len(_video_cache) > 50:

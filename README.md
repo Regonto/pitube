@@ -75,6 +75,7 @@ python3 server.py --party --video
   Most failures come from YouTube itself: keep yt-dlp up to date with `pip install -U yt-dlp`.
 - Quality: **Auto** uses the height the server was launched with, 720p by default (H.264 first, AV1 avoided: lighter for a Pi). Change that default with `PITUBE_VIDEO_HEIGHT=1080 python3 server.py --video`.
   The **quality button** on the video (top right, next to the size button) lets each device pick **240p, 360p, 480p, 720p or 1080p** instead; the choice is remembered on that device, and **Auto** goes back to the launch default. A lower quality is lighter for a weak Pi or a slow connection. If a video has no stream of the chosen height, the closest lower one is used and the button shows the height really playing.
+  Among the streams of a given height, PiTube takes the lightest one to play: H.264 first (hardware-decoded on a Pi), then VP9, never AV1; no HDR and no "Premium" high-bitrate variants; 30 fps or less; and the lowest bitrate left. H.264 comes before the height: if a video only has H.264 up to 360p but VP9 at 720p, you get the 360p one (the button shows it).
 
 #### The Pi's own screen (party mode + `--video`)
 - When a track is started by hand from any device (play, "Play now", a click in the queue or in a playlist), the video also opens on the Pi's own screen (big; if the small player is already up it just changes its video).
