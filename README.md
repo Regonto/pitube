@@ -35,7 +35,7 @@ The party does not need a restart: click the **PARTY label** next to the PiTube 
 - Starting the party starts with an empty queue. Stopping it stops the music, clears the queue and unlocks the party.
 - Every other device notices the change within a few seconds and reloads itself in the right mode (so audio playing in a browser in normal mode is interrupted).
 - The PIN chosen when starting is the one used to lock / unlock / stop the party (see *Party lock*). Starting with `python3 server.py --party -pin 1234` does the same thing.
-- The PiTube logo itself is never greyed out; in party mode a long-click (or right-click) on it shows / hides the QR code.
+- The PiTube logo itself is never greyed out; in party mode the QR button next to the badge, or a long-click (or right-click) on the logo, shows / hides the QR code. A short burst of confetti flies from the PARTY badge when you switch the party on (not with *reduce motion* enabled in your system).
 
 ### Multicast (play on the other devices too)
 By default the music only comes out of the Pi (mpv). With **multicast**, the other devices can also play it in their own browser, kept in sync with the Pi:
@@ -52,7 +52,7 @@ or tick the **Multicast** switch (off by default) in the window that starts the 
 - `--multicast` is ignored (with a warning) without `--party`.
 
 ### QR code
-In party mode only. On very wide screens (1560 px and more) the QR code is shown by default, floating in the empty left margin under the header: it takes no room, so nothing moves when it appears. Below that width it would cover the results, so it is hidden by default, like on a phone: **long-click** (or **right-click**) the logo to show it as a pop-up (click outside it, or the cross, to close it). On wide screens the same gesture hides / shows it.
+In party mode only. On very wide screens (1560 px and more) the QR code is shown by default, floating in the empty left margin under the header: it takes no room, so nothing moves when it appears. Below that width it would cover the results, so it is hidden by default, like on a phone: click the small **QR** button next to the PARTY badge (or **long-click** / **right-click** the logo) to show it as a pop-up (click outside it, or the cross, to close it). On wide screens the same gestures hide / show it. The QR button is not shown on phones, which have already joined.
 
 The address defaults to `192.168.1.42:5000`. Change it with:
 ```bash
@@ -124,7 +124,15 @@ With a PIN, anyone who knows the code can lock, unlock or stop (from any device,
 Without a PIN, no code is asked. On the command line, `-pin` is ignored (with a warning) without `--party`.
 After 5 wrong codes from the same address, that address is locked out for 60 seconds.
 
-Logos are read from `assets/logo.png` (normal mode) and `assets/logo_party.png` (party mode). `assets/favicon.ico` is served for browsers that ask for it (the page also carries its own SVG icon); `assets/logo.svg` is the vector source of the logo.
+The logo is read from `assets/logo.svg`. `assets/favicon.ico` is served for browsers that ask for it (the page also carries its own SVG icon).
+
+### "Sign in to confirm you're not a bot"
+Now and then YouTube asks yt-dlp to prove it is not a robot (the page shows *YouTube wants a sign-in (bot check)*). In order of effort:
+1. **Update yt-dlp**, it follows YouTube's changes closely: `pip install -U yt-dlp` and restart the server. Also have **Node.js** (or Deno) installed: recent yt-dlp needs a JavaScript runtime to read YouTube pages. PiTube uses it automatically when it finds one.
+2. **Give yt-dlp the cookies of a signed-in browser.** Either point to an exported `cookies.txt` (for example with a "Get cookies.txt" browser extension, from a private window):
+   `PITUBE_COOKIES=/home/pi/cookies.txt python3 server.py ...`   or   `python3 server.py --cookies=/home/pi/cookies.txt ...`
+   or let yt-dlp read them straight from a browser installed on the same machine: `PITUBE_COOKIES_BROWSER=chromium python3 server.py ...` (also `firefox`, `chrome`...).
+   Use a **spare Google account**: automated use of an account can get it restricted. Keep the cookies file private (`chmod 600`), it gives access to that account.
 
 ## Security
 - There is no SQL database (playlists are stored in `playlists.json`), so SQL injection is not possible. The search text is only passed to yt-dlp as `ytsearchN:<text>`, never to a shell.

@@ -195,6 +195,39 @@ YDL_AUDIO_OPTS = {
     "format": "bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio",
 }
 
+# ── YouTube "confirm you are not a bot" ──────────────────────────────────────
+# From time to time YouTube asks for a sign-in. Two things help:
+#   1. keep yt-dlp up to date:   pip install -U yt-dlp      (and have Node.js or Deno installed:
+#      recent yt-dlp needs a JavaScript runtime to read YouTube pages)
+#   2. give yt-dlp the cookies of a browser that is signed in to YouTube (a spare account is wise):
+#        PITUBE_COOKIES=/path/to/cookies.txt        or   --cookies=/path/to/cookies.txt
+#        PITUBE_COOKIES_BROWSER=chromium            (reads the cookies of that browser; also: firefox, chrome...)
+def _ydl_extras():
+    extra = {}
+    cf = os.environ.get("PITUBE_COOKIES", "")
+    for a in sys.argv[1:]:
+        if a.startswith("--cookies="):
+            cf = a[len("--cookies="):]
+    if cf:
+        if os.path.isfile(cf):
+            extra["cookiefile"] = cf
+            print("yt-dlp: using the cookies file", cf)
+        else:
+            print("Warning: cookies file not found:", cf)
+    cb = os.environ.get("PITUBE_COOKIES_BROWSER", "").strip()
+    if cb and "cookiefile" not in extra:
+        extra["cookiesfrombrowser"] = (cb,)
+        print("yt-dlp: using the cookies of", cb)
+    import shutil
+    rt = {n: {} for n in ("deno", "node") if shutil.which(n)}
+    if rt:
+        extra["js_runtimes"] = rt
+    return extra
+
+_YDL_EXTRAS = _ydl_extras()
+YDL_SEARCH_OPTS.update(_YDL_EXTRAS)
+YDL_AUDIO_OPTS.update(_YDL_EXTRAS)
+
 
 def _audio_formats(info):
     formats = info.get("formats", [])
@@ -242,8 +275,12 @@ def search():
     if not query:
         return jsonify({"error": "Missing query"}), 400
     query = query[:200]
-    with yt_dlp.YoutubeDL(YDL_SEARCH_OPTS.copy()) as ydl:
-        results = ydl.extract_info("ytsearch" + str(n) + ":" + query, download=False)
+    try:
+        with yt_dlp.YoutubeDL(YDL_SEARCH_OPTS.copy()) as ydl:
+            results = ydl.extract_info("ytsearch" + str(n) + ":" + query, download=False)
+    except Exception as e:
+        print("[search] failed:", _clean_err(e))
+        return jsonify({"error": _clean_err(e)}), 502
     videos = []
     for e in (results.get("entries") or []):
         if not e:
@@ -330,6 +367,8 @@ def _clean_err(e):
     msg = _ANSI.sub("", str(e)).strip()
     msg = re.sub(r"^ERROR:\s*", "", msg)
     msg = re.sub(r"^\[[\w:.-]+\]\s*[\w-]{6,20}:\s*", "", msg)      # "[youtube] abc123XYZ_-: "
+    if "not a bot" in msg or "Sign in to confirm" in msg:
+        return "YouTube wants a sign-in (bot check). Update yt-dlp or give it cookies: see the README"
     return msg[:160] or e.__class__.__name__
 
 @app.route("/video-url")

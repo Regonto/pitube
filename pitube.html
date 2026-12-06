@@ -317,6 +317,10 @@
 
   /* ── Party mode badge ── */
   #party-badge { display:inline-flex; align-items:center; gap:4px; cursor:pointer; user-select:none; transition: filter .25s, opacity .25s; background: var(--red); color:#fff; font-size:12px; font-weight:700; padding:2px 8px; border-radius:10px; margin-left:8px; vertical-align:middle; }
+  #btn-qr { display: none; background: var(--surface2); border: 1px solid var(--border); color: var(--muted); border-radius: 6px; font-size: 11px; font-weight: 700; letter-spacing: .5px; padding: 2px 7px; cursor: pointer; margin-left: 6px; }
+  #btn-qr:hover { color: var(--text); background: var(--surface3); }
+  body.party-on:not(.qr-open) #btn-qr { display: inline-block; }
+  @media (max-width: 700px) { body.party-on #btn-qr { display: none; } }   /* a phone has already joined: no QR needed */
   #party-badge.off { filter: grayscale(1); opacity: .5; }
   #party-badge:not(.on) .tada { display:none; }
   #party-badge .tada { display:block; flex-shrink:0; }
@@ -502,7 +506,7 @@
   <a class="logo" href="#">
     <img id="logo-img" src="assets/logo.svg" alt="PiTube" style="height:40px;width:auto;display:block;">
   </a>
-  <span id="party-badge" class="off" role="button" tabindex="0" title="Start the party"><span id="party-badge-text">PARTY</span><svg class="tada" viewBox="0 0 36 36" width="14" height="14" aria-hidden="true"><path d="M3.5 32.5 11 11.5l13.5 13.5z" fill="#FFB02E"/><path d="M11 11.5l-3.2 9 7.7 7.7 9-3.2z" fill="#F4900C" opacity=".55"/><circle cx="25" cy="7" r="2.3" fill="#2962ff"/><circle cx="31" cy="15" r="2" fill="#E91E63"/><rect x="21" y="3" width="3.6" height="3.6" rx=".8" fill="#FFD43B" transform="rotate(25 22.8 4.8)"/><rect x="29" y="21" width="3.6" height="3.6" rx=".8" fill="#4CAF50" transform="rotate(-20 30.8 22.8)"/><path d="M16 9c0-3 3-4.5 4.5-2.2M27 12.5c3-1 5 .8 4.2 3" fill="none" stroke="#E91E63" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+  <span id="party-badge" class="off" role="button" tabindex="0" title="Start the party"><span id="party-badge-text">PARTY</span><svg class="tada" viewBox="0 0 36 36" width="14" height="14" aria-hidden="true"><path d="M3.5 32.5 11 11.5l13.5 13.5z" fill="#FFB02E"/><path d="M11 11.5l-3.2 9 7.7 7.7 9-3.2z" fill="#F4900C" opacity=".55"/><circle cx="25" cy="7" r="2.3" fill="#2962ff"/><circle cx="31" cy="15" r="2" fill="#E91E63"/><rect x="21" y="3" width="3.6" height="3.6" rx=".8" fill="#FFD43B" transform="rotate(25 22.8 4.8)"/><rect x="29" y="21" width="3.6" height="3.6" rx=".8" fill="#4CAF50" transform="rotate(-20 30.8 22.8)"/><path d="M16 9c0-3 3-4.5 4.5-2.2M27 12.5c3-1 5 .8 4.2 3" fill="none" stroke="#E91E63" stroke-width="1.6" stroke-linecap="round"/></svg></span><button id="btn-qr" type="button" title="Show the QR code" aria-label="Show the QR code">QR</button>
   </div>
   <form class="search-bar" id="search-form" action="javascript:void(0)">
     <input type="search" id="search-input" placeholder="Search..." autocomplete="off" />
@@ -820,9 +824,9 @@ function runSearch() {
   if (VIDEO && _vidShown && !_vidMini) setMini(true);     // results must stay readable: the video becomes a small player
   fetch(API + '/search?q=' + encodeURIComponent(currentQuery) + '&n=' + currentN)
     .then(function(r) { return r.json(); })
-    .then(function(data) { results = data.results || []; renderGrid(); })
+    .then(function(data) { if (data.error) throw new Error(data.error); results = data.results || []; renderGrid(); })
     .catch(function(err) {
-      stateMsg.innerHTML = '<p style="color:var(--danger-text)">Error: could not reach the server.<br><small>' + esc(err.message) + '</small></p>';
+      stateMsg.innerHTML = '<p style="color:var(--danger-text)">Search failed.<br><small>' + esc(err.message) + '</small></p>';
     });
 }
 
@@ -1682,6 +1686,7 @@ var _qrLoaded = false;
 function qrWide() { return window.matchMedia ? window.matchMedia('(min-width: 1560px)').matches : true; }
 function setQr(show) {
   qrPanel.classList.toggle('show', show);
+  document.body.classList.toggle('qr-open', show);
   if (show && !_qrLoaded) { _qrLoaded = true; qrImg.src = API + '/qr.svg'; }
 }
 function toggleQr() { setQr(!qrPanel.classList.contains('show')); }
@@ -1690,6 +1695,7 @@ qrImg.addEventListener('error', function() { qrImg.style.display = 'none'; qrErr
 document.getElementById('qr-close').addEventListener('click', function() { setQr(false); });
 qrPanel.addEventListener('click', function(e) { if (e.target === qrPanel) setQr(false); }); // tap on the pop-up backdrop
 
+document.getElementById('btn-qr').addEventListener('click', function() { setQr(true); });
 var _logoLink = document.getElementById('logo-img').parentNode;
 
 // ── Party lock: whoever locks becomes the "master"; the server enforces it ──
@@ -1948,7 +1954,10 @@ function submitPartyModal() {
     .then(function(r) { return r.json().catch(function() { return {}; }).then(function(d) { return { status: r.status, d: d }; }); })
     .then(function(x) {
       _pmBusy = false; pmGo.disabled = false;
-      if (x.status === 200 || x.d.error === 'already_on' || x.d.error === 'already_off') { location.reload(); return; }
+      if (x.status === 200 || x.d.error === 'already_on' || x.d.error === 'already_off') {
+        if (!stopping && x.status === 200) { try { sessionStorage.setItem('pitube-confetti', '1'); } catch (e) {} }   // the page reloads: the burst is played once it is back
+        location.reload(); return;
+      }
       if (x.d.error === 'bad_pin') { toast('Wrong PIN'); pmPin.value = ''; pmPin.focus(); }
       else if (x.status === 429) { toast('Too many attempts, try again in ' + (x.d.retry_in || 60) + ' s'); pmPin.value = ''; }
       else toast('Could not ' + (stopping ? 'stop' : 'start') + ' the party');
@@ -1963,6 +1972,38 @@ pmEl.addEventListener('click', function(e) { if (e.target === pmEl) closePartyMo
 var _badge = document.getElementById('party-badge');
 _badge.addEventListener('click', openPartyModal);
 _badge.addEventListener('keydown', function(e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPartyModal(); } });
+
+// ── Confetti from the PARTY badge when the party is switched on (simple canvas burst, ~2.5 s) ──
+function confettiFrom(el) {
+  try { if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch (e) {}
+  var r = el.getBoundingClientRect(), ox = r.left + r.width / 2, oy = r.top + r.height / 2;
+  var cv = document.createElement('canvas');
+  cv.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:900';
+  var dpr = Math.min(window.devicePixelRatio || 1, 2), W = window.innerWidth, H = window.innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  document.body.appendChild(cv);
+  var cx = cv.getContext('2d'); cx.scale(dpr, dpr);
+  var colors = ['#2962ff', '#ffb02e', '#ff4d6d', '#2ecc71', '#a855f7', '#ffd93d'];
+  var ps = [], i;
+  for (i = 0; i < 110; i++) {
+    var a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.1, v = 5 + Math.random() * 9;
+    ps.push({ x: ox, y: oy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, w: 5 + Math.random() * 5, h: 3 + Math.random() * 4,
+              rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.4, c: colors[i % colors.length] });
+  }
+  var t0 = Date.now(), DUR = 2600;
+  (function frame() {
+    var age = Date.now() - t0;
+    cx.clearRect(0, 0, W, H);
+    for (var k = 0; k < ps.length; k++) {
+      var p = ps[k];
+      p.vy += 0.28; p.vx *= 0.985; p.vy *= 0.985;       // gravity + air drag
+      p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+      cx.save(); cx.globalAlpha = Math.max(0, Math.min(1, (DUR - age) / 700));
+      cx.translate(p.x, p.y); cx.rotate(p.rot); cx.fillStyle = p.c; cx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); cx.restore();
+    }
+    if (age < DUR) requestAnimationFrame(frame); else cv.remove();
+  })();
+}
 
 // Another device started / stopped the party: follow it (the page reloads in the right mode)
 setInterval(function() {
@@ -2295,6 +2336,7 @@ drawerOverlay.addEventListener('click', closeDrawer);
 // =============================================================================
 function initParty() {
   PARTY = true;
+  document.body.classList.add('party-on');
   document.getElementById('party-badge').classList.add('on');
 
   // Hide audio element (audio lives on the server; the volume slider now controls mpv)
@@ -2306,6 +2348,12 @@ function initParty() {
   onLongPress(_logoLink, toggleQr, { mouse: true });
   _logoLink.addEventListener('click', function(e) { if (lpRecent()) e.preventDefault(); });
   refreshLock();
+  try {
+    if (sessionStorage.getItem('pitube-confetti')) {
+      sessionStorage.removeItem('pitube-confetti');
+      setTimeout(function() { confettiFrom(document.getElementById('party-badge')); }, 350);
+    }
+  } catch (e) {}
 
   // SSE connection
   var es = new EventSource(API + '/stream');
