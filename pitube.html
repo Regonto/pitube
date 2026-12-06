@@ -239,8 +239,10 @@
   #qr-img { display: block; width: 100%; aspect-ratio: 1; background: #fff; border-radius: 8px; padding: 4px; }
   #qr-url { font-size: 13px; color: var(--muted); margin-top: 8px; text-align: center; word-break: break-all; }
   #qr-err { display: none; font-size: 12px; color: var(--muted); }
-  /* Below 1560px the card would cover the results -> hidden by default, centered pop-up on long-click / right-click (tap outside to close) */
-  @media (max-width: 1559px) {
+  /* Below 1560px the card floats over the left of the results (no backdrop: the page stays usable, e.g. to keep searching).
+     On phones it is a centered pop-up (tap outside to close). */
+  @media (max-width: 1559px) { #qr-panel .qr-card { box-shadow: 0 8px 28px rgba(0,0,0,.35); } }
+  @media (max-width: 699px) {
     #qr-panel.show { position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: auto; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.65); z-index: 600; }
     #qr-panel .qr-card { width: 300px; max-width: 80vw; }
   }
@@ -317,10 +319,11 @@
 
   /* ── Party mode badge ── */
   #party-badge { display:inline-flex; align-items:center; gap:4px; cursor:pointer; user-select:none; transition: filter .25s, opacity .25s; background: var(--red); color:#fff; font-size:12px; font-weight:700; padding:2px 8px; border-radius:10px; margin-left:8px; vertical-align:middle; }
-  #btn-qr { display: none; background: var(--surface2); border: 1px solid var(--border); color: var(--muted); border-radius: 6px; font-size: 11px; font-weight: 700; letter-spacing: .5px; padding: 2px 7px; cursor: pointer; margin-left: 6px; }
+  #btn-qr { display: none; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; margin-left: 6px; flex-shrink: 0; background: var(--surface2); border: 1px solid var(--border); color: var(--muted); border-radius: 50%; cursor: pointer; }
   #btn-qr:hover { color: var(--text); background: var(--surface3); }
-  body.party-on:not(.qr-open) #btn-qr { display: inline-block; }
-  @media (max-width: 700px) { body.party-on #btn-qr { display: none; } }   /* a phone has already joined: no QR needed */
+  #btn-qr svg { display: block; }
+  body.party-on:not(.qr-open) #btn-qr { display: inline-flex; }
+  @media (max-width: 700px) { body.party-on:not(.qr-open) #btn-qr { display: none; } }   /* a phone has already joined: no QR needed */
   #party-badge.off { filter: grayscale(1); opacity: .5; }
   #party-badge:not(.on) .tada { display:none; }
   #party-badge .tada { display:block; flex-shrink:0; }
@@ -506,7 +509,7 @@
   <a class="logo" href="#">
     <img id="logo-img" src="assets/logo.svg" alt="PiTube" style="height:40px;width:auto;display:block;">
   </a>
-  <span id="party-badge" class="off" role="button" tabindex="0" title="Start the party"><span id="party-badge-text">PARTY</span><svg class="tada" viewBox="0 0 36 36" width="14" height="14" aria-hidden="true"><path d="M3.5 32.5 11 11.5l13.5 13.5z" fill="#FFB02E"/><path d="M11 11.5l-3.2 9 7.7 7.7 9-3.2z" fill="#F4900C" opacity=".55"/><circle cx="25" cy="7" r="2.3" fill="#2962ff"/><circle cx="31" cy="15" r="2" fill="#E91E63"/><rect x="21" y="3" width="3.6" height="3.6" rx=".8" fill="#FFD43B" transform="rotate(25 22.8 4.8)"/><rect x="29" y="21" width="3.6" height="3.6" rx=".8" fill="#4CAF50" transform="rotate(-20 30.8 22.8)"/><path d="M16 9c0-3 3-4.5 4.5-2.2M27 12.5c3-1 5 .8 4.2 3" fill="none" stroke="#E91E63" stroke-width="1.6" stroke-linecap="round"/></svg></span><button id="btn-qr" type="button" title="Show the QR code" aria-label="Show the QR code">QR</button>
+  <span id="party-badge" class="off" role="button" tabindex="0" title="Start the party"><span id="party-badge-text">PARTY</span><svg class="tada" viewBox="0 0 36 36" width="14" height="14" aria-hidden="true"><path d="M3.5 32.5 11 11.5l13.5 13.5z" fill="#FFB02E"/><path d="M11 11.5l-3.2 9 7.7 7.7 9-3.2z" fill="#F4900C" opacity=".55"/><circle cx="25" cy="7" r="2.3" fill="#2962ff"/><circle cx="31" cy="15" r="2" fill="#E91E63"/><rect x="21" y="3" width="3.6" height="3.6" rx=".8" fill="#FFD43B" transform="rotate(25 22.8 4.8)"/><rect x="29" y="21" width="3.6" height="3.6" rx=".8" fill="#4CAF50" transform="rotate(-20 30.8 22.8)"/><path d="M16 9c0-3 3-4.5 4.5-2.2M27 12.5c3-1 5 .8 4.2 3" fill="none" stroke="#E91E63" stroke-width="1.6" stroke-linecap="round"/></svg></span><button id="btn-qr" type="button" title="Show the QR code" aria-label="Show the QR code"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M3 3h8v8H3V3zm2 2v4h4V5H5zm8-2h8v8h-8V3zm2 2v4h4V5h-4zM3 13h8v8H3v-8zm2 2v4h4v-4H5zm9-2h2v2h-2v-2zm4 0h3v2h-3v-2zm-4 4h2v2h-2v-2zm3 0h2v4h-2v-4zm-3 3h2v1h-2v-1zm5-1h1v3h-3v-2h2v-1z"/></svg></button>
   </div>
   <form class="search-bar" id="search-form" action="javascript:void(0)">
     <input type="search" id="search-input" placeholder="Search..." autocomplete="off" />
