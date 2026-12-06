@@ -287,6 +287,16 @@
   @media (min-width: 900px) and (max-width: 1559px) { body.video-mini #results-col { margin-right: 272px; } }
   .vbtn { background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.3); color: #fff; border-radius: 8px; width: 44px; height: 44px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 18px; }
   .vbtn:hover { background: rgba(255,255,255,.2); }
+  #vq-wrap { position: relative; }
+  #video-q { font-size: 13px; font-weight: 700; width: auto; min-width: 44px; padding: 0 8px; }
+  #vq-menu { display: none; position: absolute; top: calc(100% + 6px); right: 0; min-width: 150px; background: rgba(20,20,20,.95); border: 1px solid rgba(255,255,255,.25); border-radius: 10px; padding: 4px; z-index: 5; }
+  #vq-menu.open { display: block; }
+  #vq-menu button { display: flex; justify-content: space-between; align-items: center; width: 100%; background: none; border: none; color: #fff; font-size: 14px; padding: 8px 10px; border-radius: 6px; cursor: pointer; text-align: left; }
+  #vq-menu button:hover { background: rgba(255,255,255,.15); }
+  #vq-menu button.sel { font-weight: 700; }
+  #vq-menu button.sel::after { content: '\2713'; margin-left: 12px; }
+  #vq-menu small { opacity: .6; margin-left: 10px; font-size: 11px; }
+  #video-stage.mini #video-q { height: 32px; min-width: 32px; font-size: 11px; padding: 0 5px; }
   .vbtn svg { width: 24px; height: 24px; fill: currentColor; }
 
   /* ── Party lock ── */
@@ -563,6 +573,10 @@
   <div id="video-msg"></div>
   <div id="video-hint"></div>
   <div id="video-ctrl">
+    <div id="vq-wrap">
+      <button class="vbtn" id="video-q" title="Video quality">HD</button>
+      <div id="vq-menu"></div>
+    </div>
     <button class="vbtn" id="video-size" title="Small player"></button>
     <button class="vbtn" id="video-fs" title="Fullscreen (F)"><svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg></button>
     <button class="vbtn" id="video-close" title="Hide the video">&#10005;</button>
@@ -2067,6 +2081,38 @@ var _vidCur = { id: null, req: 0, attempt: 0 };
 var MEDIA_REASON = { 1: 'loading was aborted', 2: 'network error while loading the video',
                      3: 'the video could not be decoded', 4: 'this video format is not supported here (or the link expired)' };
 
+// ── Video quality: "auto" = the height the server was launched with (--video, PITUBE_VIDEO_HEIGHT);
+//    otherwise the height chosen here, remembered on this device ──
+var VQ_LIST = [240, 360, 480, 720, 1080], VQ_DEFAULT = 720, VQ_LAST_H = null;
+var vqBtn = document.getElementById('video-q'), vqMenu = document.getElementById('vq-menu');
+function vqChoice() {
+  var v = null;
+  try { v = localStorage.getItem('pitube-vq'); } catch (e) {}
+  v = parseInt(v, 10);
+  return VQ_LIST.indexOf(v) >= 0 ? v : 0;                       // 0 = auto
+}
+function vqLabel() { var c = vqChoice(); return c ? c + 'p' : 'Auto'; }
+function vqRender() {
+  vqBtn.textContent = VQ_LAST_H ? VQ_LAST_H + 'p' : vqLabel();   // what is really playing, when known
+  vqBtn.title = 'Video quality: ' + vqLabel() + (vqChoice() ? '' : ' (' + VQ_DEFAULT + 'p)');
+  var cur = vqChoice(), html = '';
+  html += '<button data-h="0" class="' + (cur === 0 ? 'sel' : '') + '">Auto<small>' + VQ_DEFAULT + 'p</small></button>';
+  VQ_LIST.forEach(function(h) { html += '<button data-h="' + h + '" class="' + (cur === h ? 'sel' : '') + '">' + h + 'p</button>'; });
+  vqMenu.innerHTML = html;
+}
+vqBtn.addEventListener('click', function(e) { e.stopPropagation(); vqRender(); vqMenu.classList.toggle('open'); });
+vqMenu.addEventListener('click', function(e) {
+  e.stopPropagation();
+  var b = e.target.closest('button'); if (!b) return;
+  var h = parseInt(b.getAttribute('data-h'), 10) || 0;
+  try { if (h) localStorage.setItem('pitube-vq', String(h)); else localStorage.removeItem('pitube-vq'); } catch (er) {}
+  vqMenu.classList.remove('open');
+  VQ_LAST_H = null; vqRender();
+  if (_vidShown && _vidTrackId) loadVideo(_vidTrackId);         // same track, other quality: the picture rejoins the clock by itself
+});
+document.addEventListener('click', function() { vqMenu.classList.remove('open'); });
+vqRender();
+
 function loadVideo(id) {
   var req = ++_vidReq;                  // a newer request makes older answers obsolete
   clearVideoEl();
@@ -2076,11 +2122,11 @@ function loadVideo(id) {
 }
 function fetchVideoUrl(cur) {
   setVidMsg(cur.attempt ? 'Retrying the video\u2026 (' + cur.attempt + '/' + VIDEO_RETRIES + ')' : 'Loading video\u2026');
-  fetch(API + '/video-url?id=' + encodeURIComponent(cur.id) + (cur.attempt ? '&fresh=1' : ''))
+  fetch(API + '/video-url?id=' + encodeURIComponent(cur.id) + (vqChoice() ? '&h=' + vqChoice() : '') + (cur.attempt ? '&fresh=1' : ''))
     .then(function(r) { return r.json().catch(function() { return {}; }).then(function(d) { return { ok: r.ok, d: d }; }); })
     .then(function(x) {
       if (cur.req !== _vidReq) return;
-      if (x.ok && x.d.url) { vid.muted = true; vid.src = x.d.url; return; }
+      if (x.ok && x.d.url) { vid.muted = true; vid.src = x.d.url; VQ_LAST_H = x.d.height || null; vqRender(); return; }
       videoFailed(cur, x.d && x.d.error);
     })
     .catch(function() { videoFailed(cur, 'cannot reach the server'); });
@@ -2553,6 +2599,7 @@ fetch(API + '/mode')
     PIN_REQUIRED = !!data.pin;
     if (data.local) IS_LOCAL = true;
     VIDEO = !!data.video;
+    if (data.video_height) { VQ_DEFAULT = data.video_height; vqRender(); }
     if (VIDEO) btnVideo.style.display = 'flex';
     if (data.party) {
       document.getElementById('party-badge').classList.remove('off');

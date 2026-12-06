@@ -315,14 +315,20 @@ def _codec_rank(vcodec):
     if v.startswith("av01"):                return 3     # AV1: most Pi browsers can't decode it
     return 2
 
-def pick_video_format(formats):
-    """Best playable video stream out of a yt-dlp format list (or None)."""
-    vids = [f for f in (formats or [])
+VIDEO_HEIGHTS = (240, 360, 480, 720, 1080)     # the qualities the page can ask for (default: the launch option)
+
+def _playable_video_formats(formats):
+    return [f for f in (formats or [])
             if f.get("url") and (f.get("vcodec") or "none") != "none"
             and f.get("protocol") in (None, "http", "https")]      # no HLS / DASH manifests: a <video> can't play them
+
+def pick_video_format(formats, max_height=None):
+    """Best playable video stream (not taller than max_height) out of a yt-dlp format list, or None."""
+    max_height = max_height or VIDEO_MAX_HEIGHT
+    vids = _playable_video_formats(formats)
     if not vids:
         return None
-    ok = [f for f in vids if (f.get("height") or 0) <= VIDEO_MAX_HEIGHT and _codec_rank(f.get("vcodec")) < 3]
+    ok = [f for f in vids if (f.get("height") or 0) <= max_height and _codec_rank(f.get("vcodec")) < 3]
     if ok:
         return min(ok, key=lambda f: (_codec_rank(f.get("vcodec")),
                                       0 if (f.get("acodec") or "none") == "none" else 1,   # video-only is lighter
@@ -333,21 +339,29 @@ def pick_video_format(formats):
 def _remember_video(vid_id, info):
     if not VIDEO_MODE:
         return
-    f = pick_video_format(info.get("formats"))
-    if f:
+    light = [{k: f.get(k) for k in ("url", "ext", "width", "height", "vcodec", "acodec", "tbr", "protocol")}
+             for f in _playable_video_formats(info.get("formats"))]
+    if light:
         if len(_video_cache) > 50:
             _video_cache.clear()
         now = time.time()
-        _video_cache[vid_id] = (now + _VIDEO_TTL, {"url": f["url"], "ext": f.get("ext"), "width": f.get("width"),
-                                                   "height": f.get("height"), "vcodec": f.get("vcodec")}, now)
+        _video_cache[vid_id] = (now + _VIDEO_TTL, light, now)
 
-def get_video_info(vid_id, fresh=False):
+def _video_pick(light, height):
+    f = pick_video_format(light, height)
+    if not f:
+        return None
+    heights = sorted({x.get("height") for x in light if x.get("height") and _codec_rank(x.get("vcodec")) < 3})
+    return {"url": f["url"], "ext": f.get("ext"), "width": f.get("width"), "height": f.get("height"),
+            "vcodec": f.get("vcodec"), "heights": heights}
+
+def get_video_info(vid_id, fresh=False, height=None):
     """Video stream for a track, or None. Normally already cached by the audio lookup of the same track.
     fresh=True (the player failed on the cached link) looks it up again, unless that was done a moment ago."""
     def cached():
         hit = _video_cache.get(vid_id)
         if hit and hit[0] > time.time() and (not fresh or time.time() - hit[2] < 10):
-            return hit[1]
+            return _video_pick(hit[1], height)
     got = cached()
     if got:
         return got
@@ -359,7 +373,7 @@ def get_video_info(vid_id, fresh=False):
             info = ydl.extract_info("https://www.youtube.com/watch?v=" + vid_id, download=False)
         _remember_video(vid_id, info)
         hit = _video_cache.get(vid_id)
-        return hit[1] if hit else None
+        return _video_pick(hit[1], height) if hit else None
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 def _clean_err(e):
@@ -379,7 +393,11 @@ def video_url():
     if not re.fullmatch(r"[A-Za-z0-9_-]{6,20}", vid_id):
         return jsonify({"error": "Bad id"}), 400
     try:
-        info = get_video_info(vid_id, fresh=request.args.get("fresh") == "1")
+        try:
+            h = int(request.args.get("h", "0"))
+        except ValueError:
+            h = 0
+        info = get_video_info(vid_id, fresh=request.args.get("fresh") == "1", height=(h if h in VIDEO_HEIGHTS else None))
     except Exception as e:
         msg = _clean_err(e)
         print("[video] lookup failed for %s: %s" % (vid_id, msg))
@@ -515,7 +533,7 @@ def _is_local_client():
 # ── Mode endpoint (so the front knows which mode is active) ───────────────────
 @app.route("/mode")
 def mode():
-    return jsonify({"party": party_on["v"], "url": PUBLIC_URL, "pin": bool(PARTY_PIN), "video": VIDEO_MODE,
+    return jsonify({"party": party_on["v"], "url": PUBLIC_URL, "pin": bool(PARTY_PIN), "video": VIDEO_MODE, "video_height": VIDEO_MAX_HEIGHT,
                     "local": _is_local_client(), "multicast": bool(party_on["v"] and party_state["multicast"])})
 
 # ── QR code pointing to the server address (needs: pip install segno) ─────────
